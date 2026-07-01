@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AURUM SMC - Gold Trading Signal Dashboard (LuxAlgo Style)</title>
+  <!-- Global Error Handler -->
+  <script>
+    window.onerror = function(message, source, lineno, colno, error) {
+      setTimeout(() => {
+        const loader = document.getElementById('chart-loader');
+        if (loader) {
+          loader.style.display = 'flex';
+          loader.innerHTML = `
+            <div style="text-align: center; padding: 20px; background-color: rgba(255, 0, 127, 0.1); border: 1px solid #ff007f; border-radius: 8px; max-width: 90%;">
+              <h3 style="color: #ff007f; margin-bottom: 10px;">JavaScript System Error</h3>
+              <p style="color: #f1f5f9; font-size: 0.85rem; font-family: monospace; word-break: break-all;">${message}</p>
+              <p style="color: #94a3b8; font-size: 0.75rem; margin-top: 10px;">File: ${source ? source.split('/').pop() : 'unknown'} | Line: ${lineno}:${colno}</p>
+              <button onclick="window.location.reload()" style="margin-top: 15px; background-color: #ffd700; color: #000; border: none; padding: 6px 16px; border-radius: 4px; font-weight: bold; cursor: pointer;">Reload Dashboard</button>
+            </div>
+          `;
+        }
+      }, 100);
+      return false;
+    };
+  </script>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- TradingView Lightweight Charts -->
+  <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
+  <!-- Custom CSS -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="logo-area">
+        <div class="logo-icon">
+          <i data-lucide="gem"></i>
+        </div>
+        <div class="logo-text">
+          <h1>AURUM<span>SMC</span></h1>
+          <p>Smart Money Concepts Hub</p>
+        </div>
+      </div>
+
+      <div class="ticker-area">
+        <div class="ticker-card">
+          <span class="ticker-label">XAU/USD (Gold Futures)</span>
+          <div class="price-row">
+            <span id="live-price" class="price-value">Loading...</span>
+            <span id="price-arrow" class="price-arrow-up"><i data-lucide="trending-up"></i></span>
+          </div>
+        </div>
+        <div class="ticker-card border-left">
+          <span class="ticker-label">24h Change</span>
+          <span id="24h-change" class="change-value">--%</span>
+        </div>
+        <div class="ticker-card border-left">
+          <span class="ticker-label">24h High/Low</span>
+          <span id="24h-hl" class="hl-value">-- / --</span>
+        </div>
+        <div class="ticker-card border-left">
+          <span class="ticker-label">HTF Trend (<span id="htf-label">1H</span>)</span>
+          <span id="htf-trend-value" class="change-value">--</span>
+        </div>
+      </div>
+
+      <div class="control-area">
+        <div class="symbol-selector-wrapper">
+          <select id="symbol-select" class="symbol-select">
+            <option value="XAUUSDT" selected>🏆 Gold Futures (XAU/USDT)</option>
+            <option value="PAXGUSDT">🪙 Gold Spot (PAXG/USDT)</option>
+            <option value="BTCUSDT">₿ Bitcoin (BTC/USDT)</option>
+            <option value="ETHUSDT">♦ Ethereum (ETH/USDT)</option>
+            <option value="SOLUSDT">◎ Solana (SOL/USDT)</option>
+            <option value="EURUSDT">💶 Euro (EUR/USDT)</option>
+            <option value="GBPUSDT">💷 Pound (GBP/USDT)</option>
+          </select>
+        </div>
+        <div class="bias-selector-wrapper" style="position: relative; margin-left: 8px;">
+          <select id="bias-select" class="symbol-select" style="background-color: #0c111d; border-color: rgba(255, 215, 0, 0.2); color: #f1f5f9; padding-right: 28px; background-position: right 10px center;">
+            <option value="AUTO" selected>🤖 Bias: Auto (HTF Trend)</option>
+            <option value="NEUTRAL">⚪ Bias: Neutral</option>
+            <option value="BULLISH" style="color: var(--color-bullish);">🟢 Bias: Bullish (Buy Only)</option>
+            <option value="BEARISH" style="color: var(--color-bearish);">🔴 Bias: Bearish (Sell Only)</option>
+          </select>
+        </div>
+        <div class="timeframe-selector">
+          <button class="tf-btn" data-interval="1m">1M</button>
+          <button class="tf-btn" data-interval="3m">3M</button>
+          <button class="tf-btn active" data-interval="5m">5M</button>
+          <button class="tf-btn" data-interval="15m">15M</button>
+          <button class="tf-btn" data-interval="1h">1H</button>
+        </div>
+        <button id="btn-request-notifications" class="notify-btn" title="Enable Desktop Alerts">
+          <i data-lucide="bell-off"></i>
+        </button>
+        <div class="connection-status">
+          <span class="status-dot pulsing"></span>
+          <span id="status-text">Connecting Feed...</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Workspace Grid -->
+    <main class="app-workspace">
+      <!-- Left Panel: SMC Signal Hub -->
+      <section class="workspace-panel panel-left">
+        <!-- Elite Signals (90%+ Accuracy) Card -->
+        <div class="card elite-signal-card" id="elite-signal-card">
+          <div class="card-header">
+            <h3><i data-lucide="gem"></i> Elite Signals (90%+ Accuracy)</h3>
+            <span class="badge accuracy-badge" style="color: var(--color-gold); border-color: rgba(255, 215, 0, 0.3);">ELITE</span>
+          </div>
+          <div class="card-content elite-content">
+            <div id="elite-signal-box" class="elite-box idle">
+              <div class="elite-status">
+                <i data-lucide="shield-check" class="elite-icon"></i>
+                <span>Safe Mode Active</span>
+              </div>
+              <p class="elite-msg">Waiting for High-Probability Triple Confluence (HTF Trend + LQ Sweep + OB Entry in Discount/Premium)...</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- SMC Auto-Scalper Bot Card -->
+        <div class="card auto-scalper-card" id="auto-scalper-card">
+          <div class="card-header">
+            <h3><i data-lucide="bot"></i> SMC Auto-Scalper Bot (Simulated)</h3>
+            <span id="bot-badge" class="badge bot-badge standby">STANDBY</span>
+          </div>
+          <div class="card-content auto-scalper-content">
+            <div id="auto-scalper-box" class="bot-box">
+              <div class="empty-list-msg">Waiting for Elite Signal trigger...</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Next Candle Predictor Card -->
+        <div class="card predictor-card" id="predictor-card">
+          <div class="card-header">
+            <h3><i data-lucide="sparkles"></i> Next Candle Predictor</h3>
+            <span class="badge" style="color: var(--color-gold); border-color: rgba(255, 215, 0, 0.3);">AI PROBABILITY</span>
+          </div>
+          <div class="card-content predictor-content">
+            <div class="predictor-verdict-container">
+              <span id="predictor-verdict" class="verdict-text neutral">ANALYZING</span>
+              <p id="predictor-confidence" style="font-size: 0.76rem; color: var(--text-secondary); text-align: center; margin-top: 4px;">Calculating momentum probability...</p>
+            </div>
+            <div class="prob-bar-container">
+              <div class="prob-bar-labels">
+                <span style="color: var(--color-bullish); font-weight: 700;" id="bullish-prob-label">50% Green</span>
+                <span style="color: var(--color-bearish); font-weight: 700;" id="bearish-prob-label">50% Red</span>
+              </div>
+              <div class="prob-progress-bar">
+                <div id="prob-fill" class="prob-fill" style="width: 50%;"></div>
+              </div>
+            </div>
+            <div class="predictor-reasons" id="predictor-reasons-list">
+              <!-- Dynamically populated reasoning -->
+            </div>
+          </div>
+        </div>
+
+        <div class="card signal-card">
+          <div class="card-header">
+            <h3><i data-lucide="gauge"></i> SMC Signals</h3>
+            <span class="badge" id="signal-timeframe">15M</span>
+          </div>
+          <div class="card-content signal-content">
+            <div class="signal-gauge-container">
+              <div class="signal-gauge">
+                <svg viewBox="0 0 100 50" class="gauge-svg">
+                  <path class="gauge-bg" d="M 10 50 A 40 40 0 0 1 90 50" />
+                  <path id="gauge-fill" class="gauge-fill neutral" d="M 10 50 A 40 40 0 0 1 90 50" stroke-dasharray="125.6" stroke-dashoffset="125.6" />
+                </svg>
+                <div class="gauge-center">
+                  <span id="confluence-percent">0%</span>
+                  <label>Confluence</label>
+                </div>
+              </div>
+            </div>
+            
+            <div class="signal-verdict-container">
+              <span id="signal-verdict" class="verdict-text neutral">NEUTRAL</span>
+              <p id="signal-explanation">Analyzing historical candle data for market structure shifts...</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Trade Setup Card -->
+        <div class="card setup-card" id="trade-setup-card">
+          <div class="card-header">
+            <h3><i data-lucide="compass"></i> Trade Setup</h3>
+            <span class="badge r-r-badge" id="setup-rr">-- R:R</span>
+          </div>
+          <div class="card-content setup-content">
+            <div class="setup-grid">
+              <div class="setup-item">
+                <span class="setup-label">Entry Trigger</span>
+                <span id="setup-entry" class="setup-value">--</span>
+              </div>
+              <div class="setup-item">
+                <span class="setup-label">Stop Loss (SL)</span>
+                <span id="setup-sl" class="setup-value bear-color">--</span>
+              </div>
+              <div class="setup-item">
+                <span class="setup-label">Target (TP1)</span>
+                <span id="setup-tp1" class="setup-value bull-color">--</span>
+              </div>
+              <div class="setup-item">
+                <span class="setup-label">Target (TP2)</span>
+                <span id="setup-tp2" class="setup-value bull-color">--</span>
+              </div>
+              <div class="setup-item">
+                <span class="setup-label">Target (TP3)</span>
+                <span id="setup-tp3" class="setup-value bull-color">--</span>
+              </div>
+            </div>
+            <div class="setup-status-box" id="setup-status-box">
+              <span id="setup-status-text">No active signal. Waiting for zone entry...</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card metrics-card">
+          <div class="card-header">
+            <h3><i data-lucide="bar-chart-3"></i> Structure Metrics</h3>
+          </div>
+          <div class="card-content metrics-grid">
+            <div class="metric-box">
+              <span class="metric-title">Bullish OBs</span>
+              <span id="metric-bull-ob" class="metric-val bull-color">0</span>
+            </div>
+            <div class="metric-box">
+              <span class="metric-title">Bearish OBs</span>
+              <span id="metric-bear-ob" class="metric-val bear-color">0</span>
+            </div>
+            <div class="metric-box">
+              <span class="metric-title">Unmitigated FVG</span>
+              <span id="metric-fvg" class="metric-val gold-color">0</span>
+            </div>
+            <div class="metric-box">
+              <span class="metric-title">Trend Shift</span>
+              <span id="metric-trend" class="metric-val">Neutral</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card education-card">
+          <div class="card-header">
+            <h3><i data-lucide="info"></i> Legend & Guide</h3>
+          </div>
+          <div class="card-content education-content">
+            <div class="guide-item">
+              <span class="guide-dot bull-bg"></span>
+              <div>
+                <strong>Bullish Order Block (OB)</strong>
+                <p>Buy zone formed at structural break origins.</p>
+              </div>
+            </div>
+            <div class="guide-item">
+              <span class="guide-dot bear-bg"></span>
+              <div>
+                <strong>Bearish Order Block (OB)</strong>
+                <p>Sell zone formed at structural break origins.</p>
+              </div>
+            </div>
+            <div class="guide-item">
+              <span class="guide-dot fvg-bg"></span>
+              <div>
+                <strong>Fair Value Gap (FVG)</strong>
+                <p>3-candle price imbalance (liquidity gap).</p>
+              </div>
+            </div>
+            <div class="guide-item">
+              <span class="guide-line bos-line"></span>
+              <div>
+                <strong>BOS / CHoCH</strong>
+                <p>Break of Structure / Change of Character lines.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Center Panel: Chart Area -->
+      <section class="workspace-panel panel-center">
+        <div class="chart-wrapper">
+          <div class="chart-controls">
+            <div class="chart-title">
+              <h2>Gold Futures <span>(XAU/USDT)</span></h2>
+              <span id="chart-interval-badge" class="badge">15M Chart</span>
+            </div>
+            <div class="chart-toggles">
+              <button class="toggle-btn active" id="toggle-ob"><i data-lucide="box"></i> Order Blocks</button>
+              <button class="toggle-btn active" id="toggle-fvg"><i data-lucide="columns"></i> FVG</button>
+              <button class="toggle-btn active" id="toggle-structure"><i data-lucide="split"></i> BOS/CHoCH</button>
+              <button class="toggle-btn active" id="toggle-sweeps"><i data-lucide="sparkles"></i> LQ Sweeps</button>
+              <button class="toggle-btn active" id="toggle-pd"><i data-lucide="percent"></i> Premium/Discount</button>
+              <button class="toggle-btn active" id="toggle-sr"><i data-lucide="sliders"></i> S&R Levels</button>
+            </div>
+          </div>
+          <div id="tv-chart" class="chart-container-div">
+            <div id="chart-loader" class="chart-loader">
+              <div class="spinner"></div>
+              <p>Fetching market data and calculating SMC levels...</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Panel: Levels & Feed -->
+      <section class="workspace-panel panel-right">
+        <!-- Active SMC Zones -->
+        <div class="card zones-card">
+          <div class="card-header">
+            <h3><i data-lucide="layers"></i> Active SMC Levels</h3>
+          </div>
+          <div class="card-content scrollable">
+            <div class="zone-list-section">
+              <h4>Order Blocks (Active Zones)</h4>
+              <div id="active-ob-list" class="zone-list">
+                <div class="empty-list-msg">No active order blocks detected.</div>
+              </div>
+            </div>
+            
+            <div class="zone-list-section border-top">
+              <h4>FVGs (Imbalances)</h4>
+              <div id="active-fvg-list" class="zone-list">
+                <div class="empty-list-msg">No unmitigated Fair Value Gaps.</div>
+              </div>
+            </div>
+
+            <div class="zone-list-section border-top">
+              <h4>Liquidity Sweeps</h4>
+              <div id="active-sweep-list" class="zone-list">
+                <div class="empty-list-msg">No recent liquidity sweeps.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Economic Calendar (Fundamental Analysis) Card -->
+        <div class="card calendar-card" style="height: 320px; min-height: 320px; display: flex; flex-direction: column;">
+          <div class="card-header">
+            <h3><i data-lucide="calendar"></i> Economic Calendar</h3>
+            <span class="badge" style="color: var(--color-gold); border-color: rgba(255, 215, 0, 0.3);">FUNDAMENTALS</span>
+          </div>
+          <div class="card-content" style="flex: 1; padding: 4px; overflow: hidden;">
+            <!-- TradingView Widget BEGIN -->
+            <div class="tradingview-widget-container" style="width: 100%; height: 100%;">
+              <div class="tradingview-widget-container__widget" style="width: 100%; height: 100%;"></div>
+              <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-events.js" async>
+              {
+                "colorTheme": "dark",
+                "isTransparent": true,
+                "width": "100%",
+                "height": "100%",
+                "locale": "en",
+                "importanceFilter": "0,1",
+                "currencyFilter": "USD,EUR,GBP"
+              }
+              </script>
+            </div>
+            <!-- TradingView Widget END -->
+          </div>
+        </div>
+
+        <!-- Trade Performance Tracker -->
+        <div class="card performance-card" id="performance-card">
+          <div class="card-header">
+            <h3><i data-lucide="award"></i> Performance Tracker</h3>
+            <button id="reset-performance-btn" class="icon-btn" title="Reset history"><i data-lucide="refresh-cw"></i></button>
+          </div>
+          <div class="card-content scrollable">
+            <div class="perf-metrics">
+              <div class="perf-metric">
+                <span class="perf-label">Win Rate</span>
+                <span id="perf-winrate" class="perf-val">0%</span>
+              </div>
+              <div class="perf-metric">
+                <span class="perf-label">Net Profit</span>
+                <span id="perf-profit" class="perf-val">0.0R</span>
+              </div>
+              <div class="perf-metric">
+                <span class="perf-label">Total Trades</span>
+                <span id="perf-total" class="perf-val">0</span>
+              </div>
+              <div class="perf-metric">
+                <span class="perf-label">Profit Factor</span>
+                <span id="perf-factor" class="perf-val">0.00</span>
+              </div>
+            </div>
+            
+            <div class="performance-list-wrapper">
+              <table class="perf-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Verdict</th>
+                    <th>Entry/Exit</th>
+                    <th>Result</th>
+                  </tr>
+                </thead>
+                <tbody id="perf-table-body">
+                  <tr>
+                    <td colspan="4" class="empty-list-msg">No trades completed yet.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Real-Time Activity Log -->
+        <div class="card log-card">
+          <div class="card-header">
+            <h3><i data-lucide="list-todo"></i> Live SMC Event Log</h3>
+            <button id="clear-log-btn" class="icon-btn" title="Clear logs"><i data-lucide="trash-2"></i></button>
+          </div>
+          <div class="card-content log-content scrollable" id="event-log-container">
+            <div class="log-entry system">
+              <span class="log-time">--:--:--</span>
+              <span class="log-msg">SMC system online. Waiting for API sync...</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="app-footer-bar">
+      <div class="footer-left">
+        <span class="market-status-badge"><span class="status-indicator online"></span>Live Feed active</span>
+      </div>
+      <div class="footer-center">
+        <p><i data-lucide="alert-triangle"></i> <strong>Disclaimer:</strong> AURUM SMC is an automated technical indicator system. Technical analysis signals carry risk. Trade responsibly.</p>
+      </div>
+      <div class="footer-right">
+        <span>v1.2.0 - LuxAlgo Style</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Custom JavaScript -->
+  <script src="app.js"></script>
+</body>
+</html>
